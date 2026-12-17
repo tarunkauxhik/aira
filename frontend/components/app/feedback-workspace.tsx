@@ -1,137 +1,138 @@
 'use client';
 
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ConnectionState, LogLevel, RoomEvent, TokenSource, setLogLevel } from 'livekit-client';
 import {
   useAgent,
   useLocalParticipant,
-  useRoomContext,
+  useSession,
   useSessionContext,
   useSessionMessages,
 } from '@livekit/components-react';
+import { AgentSessionProvider } from '@/components/agents-ui/agent-session-provider';
 import { FeedbackTable } from '@/components/app/feedback-table';
-import { type FeedbackScope, type FeedbackView, useFeedback } from '@/hooks/useFeedback';
-import sample from './feedback-sample.json';
+import { useFeedback } from '@/hooks/useFeedback';
+import type { SessionTicket } from './app';
 
-const SAMPLE_ACTIONS: { label: string; scope: Partial<FeedbackScope> }[] = [
-  {
-    label: 'All pending',
-    scope: { department: 'all', overdueOnly: false, groupByInterviewer: false },
-  },
-  { label: 'Overdue', scope: { overdueOnly: true } },
-  { label: 'Engineering only', scope: { department: 'Engineering' } },
-  { label: 'Group by interviewer', scope: { groupByInterviewer: true } },
-  { label: 'All departments', scope: { department: 'all' } },
-];
+// Surface only Aira's fixed status messages and numeric connection timing.
+setLogLevel(LogLevel.silent);
 
-function sampleView(scope: FeedbackScope): FeedbackView {
-  const rows = sample.rows.filter(
-    (row) =>
-      (scope.department === 'all' || row.department === scope.department) &&
-      (!scope.overdueOnly || row.ageHours > 72)
-  );
-  const groups = new Map<string, FeedbackView['groups'][number]>();
-  if (scope.groupByInterviewer) {
-    for (const row of rows) {
-      const group = groups.get(row.interviewerId);
-      if (group) {
-        group.count += 1;
-      } else {
-        groups.set(row.interviewerId, {
-          id: row.interviewerId,
-          interviewer: row.interviewer,
-          count: 1,
-        });
-      }
+export function LiveFeedback({
+  ticket,
+  onExit,
+}: {
+  ticket: SessionTicket;
+  onExit: (message?: string) => void;
+}) {
+  // Each explicit start gets one ticket and one disposable Room. The SDK may
+  // refresh its token source on exit, but this source never makes a request.
+  const [source] = useState(() => TokenSource.literal(ticket));
+  const session = useSession(source, { agentConnectTimeoutMilliseconds: 15000 });
+  const { room } = session;
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [ready, setReady] = useState(false);
+  const exit = useEffectEvent(onExit);
+  const start = useEffectEvent(async (signal: AbortSignal) => {
+    const started = performance.now();
+    await session.start({ signal, tracks: { microphone: { enabled: false } } });
+    if (signal.aborted) return;
+    setReady(true);
+    if (process.env.NODE_ENV === 'development') {
+      console.info('aira.connected', { durationMs: Math.round(performance.now() - started) });
     }
-  }
-  return { version: 1, scope, rows, groups: [...groups.values()] };
+  });
+
+  useEffect(() => {
+    const attempt = new AbortController();
+    let completed = false;
+    const disconnected = () => {
+      if (!attempt.signal.aborted)
+        exit('The live session ended. Reconnect or continue with the walkthrough.');
+    };
+    room.on(RoomEvent.Disconnected, disconnected);
+    // Defer startup until a committed mount, including React's dev effect replay.
+    queueMicrotask(() => {
+      if (attempt.signal.aborted) return;
+      void start(attempt.signal).then(
+        () => {
+          completed = true;
+        },
+        () => {
+          if (!attempt.signal.aborted)
+            exit('Could not connect to Aira. You can retry or try the walkthrough.');
+        }
+      );
+    });
+    return () => {
+      room.off(RoomEvent.Disconnected, disconnected);
+      attempt.abort();
+      if (completed && room.state !== ConnectionState.Disconnected) {
+        void room.disconnect().catch(() => undefined);
+      }
+    };
+  }, [room]);
+
+  return (
+    <AgentSessionProvider session={session} muted={!voiceEnabled}>
+      <Conversation ready={ready} onVoiceChange={setVoiceEnabled} onEnd={() => onExit()} />
+    </AgentSessionProvider>
+  );
 }
 
-export function FeedbackWorkspace({
-  onConnect,
+function Conversation({
+  ready,
   onVoiceChange,
+  onEnd,
 }: {
-  onConnect: () => void;
+  ready: boolean;
   onVoiceChange: (enabled: boolean) => void;
+  onEnd: () => void;
 }) {
   const session = useSessionContext();
-  const room = useRoomContext();
-  const agent = useAgent();
+  const { room } = session;
+  const { identity, state, attributes } = useAgent();
   const { isMicrophoneEnabled } = useLocalParticipant();
   const { messages, send } = useSessionMessages(session);
-  const view = useFeedback(agent.attributes?.['aira.feedback']);
-  const [preview, setPreview] = useState(false);
-  const [scope, setScope] = useState<FeedbackScope>(sample.scope);
+  const view = useFeedback(attributes?.['aira.feedback']);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
-  const [connecting, setConnecting] = useState(false);
   const [sending, setSending] = useState(false);
   const [changingVoice, setChangingVoice] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
-  const connectionAttempt = useRef<AbortController | null>(null);
-  const connected = session.isConnected;
-  const ready = connected && !connecting && !!agent.identity;
+  const followsTranscript = useRef(true);
+  const canSend = ready && session.isConnected && !!identity;
 
   useEffect(() => {
-    if (connected) input.current?.focus();
-  }, [connected]);
+    if (ready) input.current?.focus();
+  }, [ready]);
 
   useEffect(() => {
     const element = transcript.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (element && followsTranscript.current) element.scrollTop = element.scrollHeight;
   }, [messages]);
 
-  async function connect() {
-    const attempt = new AbortController();
-    connectionAttempt.current = attempt;
-    setError('');
-    setConnecting(true);
-    onVoiceChange(false);
-    try {
-      onConnect();
-      await session.start({ signal: attempt.signal, tracks: { microphone: { enabled: false } } });
-      setPreview(false);
-    } catch {
-      if (!attempt.signal.aborted) {
-        await room.disconnect().catch(() => undefined);
-        setError(
-          'Could not connect to Aira. Check the local LiveKit setup or try the walkthrough.'
-        );
-      }
-    } finally {
-      connectionAttempt.current = null;
-      setConnecting(false);
-    }
-  }
-
-  async function end() {
-    connectionAttempt.current?.abort();
-    setText('');
-    setError('');
-    onVoiceChange(false);
-    try {
-      await session.end();
-    } catch {
-      setError('Could not close the session. Try again.');
-    }
-  }
-
   async function toggleVoice() {
-    if (!ready || !agent.identity || changingVoice) return;
+    if (!canSend || !identity || changingVoice) return;
     const enable = !isMicrophoneEnabled;
     setChangingVoice(true);
     setError('');
     if (!enable) onVoiceChange(false);
     try {
       if (enable) await room.startAudio();
+      if (room.state !== ConnectionState.Connected) return;
       await room.localParticipant.setMicrophoneEnabled(enable);
+      if (room.state !== ConnectionState.Connected) {
+        await room.localParticipant.setMicrophoneEnabled(false);
+        return;
+      }
       await room.localParticipant.performRpc({
-        destinationIdentity: agent.identity,
+        destinationIdentity: identity,
         method: 'aira.set_voice',
         payload: enable ? 'on' : 'off',
+        responseTimeout: 4000,
       });
-      onVoiceChange(enable);
+      if (room.state === ConnectionState.Connected) onVoiceChange(enable);
     } catch (cause) {
       onVoiceChange(false);
       await room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
@@ -151,9 +152,10 @@ export function FeedbackWorkspace({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = text.trim();
-    if (!message || !ready || sending) return;
+    if (!message || !canSend || sending) return;
     setSending(true);
     setError('');
+    followsTranscript.current = true;
     try {
       await send(message);
       setText((current) => (current.trim() === message ? '' : current));
@@ -165,130 +167,89 @@ export function FeedbackWorkspace({
     }
   }
 
-  const agentStatus =
-    agent.state === 'thinking'
-      ? 'Aira is preparing a response…'
-      : agent.state === 'speaking'
-        ? 'Aira is responding…'
-        : agent.state === 'failed'
-          ? 'Aira is unavailable. End the session and try again.'
-          : !agent.identity
-            ? 'Waiting for the worker…'
-            : isMicrophoneEnabled
-              ? 'Microphone on'
-              : 'Microphone off';
+  const status =
+    room.state === ConnectionState.Reconnecting
+      ? 'Reconnecting…'
+      : state === 'failed'
+        ? 'Aira is unavailable. End the session and try again.'
+        : !ready
+          ? 'Connecting to Aira…'
+          : state === 'thinking'
+            ? 'Aira is checking feedback…'
+            : state === 'speaking'
+              ? 'Aira is responding…'
+              : isMicrophoneEnabled
+                ? 'Microphone on'
+                : 'Microphone off';
 
   return (
-    <main className="workspace">
-      <header className="masthead">
-        <p className="wordmark">Aira</p>
-        <span>Synthetic demo</span>
-      </header>
-      <div className="intro">
-        <h1>Follow up on interview feedback</h1>
-        <p>Ask who still owes feedback, narrow by department, or group by interviewer.</p>
-      </div>
-      <div className="workspace-grid">
-        <section className="panel conversation" aria-labelledby="conversation-heading">
-          <div className="section-heading">
-            <h2 id="conversation-heading">Conversation</h2>
-            <p role="status">
-              {connecting
-                ? 'Connecting to Aira…'
-                : connected
-                  ? agentStatus
-                  : preview
-                    ? 'Offline walkthrough'
-                    : 'Ready to connect'}
-            </p>
-          </div>
-
-          {connected ? (
-            <>
-              <div
-                ref={transcript}
-                role="log"
-                aria-label="Transcript"
-                className="transcript"
-                tabIndex={0}
-              >
-                {messages.length ? (
-                  messages.map((message) => (
-                    <p key={message.id}>
-                      <strong>{message.from?.isLocal ? 'You' : 'Aira'}</strong>
-                      {message.message}
-                    </p>
-                  ))
-                ) : (
-                  <p>Try “Who still owes feedback after three days?”</p>
-                )}
-              </div>
-              <form className="composer" onSubmit={submit}>
-                <label htmlFor="message">Message Aira</label>
-                <div className="actions">
-                  <input
-                    id="message"
-                    name="message"
-                    autoComplete="off"
-                    ref={input}
-                    value={text}
-                    maxLength={1000}
-                    onChange={(event) => setText(event.target.value)}
-                  />
-                  <button className="primary" disabled={!ready || !text.trim() || sending}>
-                    {sending ? 'Sending…' : 'Send'}
-                  </button>
-                </div>
-              </form>
-              <div className="actions session-actions">
-                <button
-                  type="button"
-                  aria-pressed={isMicrophoneEnabled}
-                  disabled={!ready || changingVoice}
-                  onClick={toggleVoice}
-                >
-                  {isMicrophoneEnabled ? 'Turn off microphone' : 'Turn on microphone'}
-                </button>
-                <button type="button" onClick={end}>
-                  End session
-                </button>
-              </div>
-            </>
+    <div className="workspace-grid">
+      <section className="panel conversation" aria-labelledby="conversation-heading">
+        <div className="section-heading">
+          <h2 id="conversation-heading">Conversation</h2>
+          <p role="status">{status}</p>
+        </div>
+        <div
+          ref={transcript}
+          role="log"
+          aria-live="off"
+          aria-label="Transcript"
+          className="transcript"
+          tabIndex={0}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            followsTranscript.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight < 32;
+          }}
+        >
+          {messages.length ? (
+            messages.map((message) => (
+              <p key={message.id}>
+                <strong>{message.from?.isLocal ? 'You' : 'Aira'}</strong>
+                {message.message}
+              </p>
+            ))
           ) : (
-            <div className="connect">
-              <p>Connect to speak or type. The microphone stays off until you turn it on.</p>
-              <div className="actions">
-                <button type="button" className="primary" disabled={connecting} onClick={connect}>
-                  {connecting ? 'Connecting…' : 'Connect to Aira'}
-                </button>
-                <button type="button" onClick={() => setPreview(true)} disabled={preview}>
-                  Try sample data
-                </button>
-              </div>
-              {preview && (
-                <div className="actions sample-actions" aria-label="Sample questions">
-                  {SAMPLE_ACTIONS.map(({ label, scope: change }) => (
-                    <button
-                      type="button"
-                      key={label}
-                      onClick={() => setScope({ ...scope, ...change })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <p>Try “Who still owes feedback after three days?”</p>
           )}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-        </section>
-
-        <FeedbackTable view={connected ? view : preview ? sampleView(scope) : null} />
-      </div>
-    </main>
+        </div>
+        <form className="composer" onSubmit={submit}>
+          <label htmlFor="message">Message Aira</label>
+          <div className="actions">
+            <input
+              id="message"
+              name="message"
+              ref={input}
+              autoComplete="off"
+              value={text}
+              maxLength={1000}
+              onChange={(event) => setText(event.target.value)}
+            />
+            <button className="primary" disabled={!canSend || !text.trim() || sending}>
+              {sending ? 'Sending…' : 'Send'}
+            </button>
+          </div>
+        </form>
+        <div className="actions session-actions">
+          <button
+            type="button"
+            aria-pressed={isMicrophoneEnabled}
+            disabled={!canSend || changingVoice}
+            onClick={toggleVoice}
+          >
+            {isMicrophoneEnabled ? 'Turn off microphone' : 'Turn on microphone'}
+          </button>
+          <button type="button" onClick={onEnd}>
+            {ready ? 'End session' : 'Cancel'}
+          </button>
+        </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+      <FeedbackTable view={view} />
+    </div>
   );
 }

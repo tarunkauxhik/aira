@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { FeedbackRow, FeedbackView } from '@/hooks/useFeedback';
 
 const interviewDate = new Intl.DateTimeFormat('en-IN', {
@@ -39,7 +40,7 @@ function InterviewRows({ rows }: { rows: FeedbackRow[] }) {
   );
 }
 
-export function FeedbackTable({ view }: { view: FeedbackView | null }) {
+export const FeedbackTable = memo(function FeedbackTable({ view }: { view: FeedbackView | null }) {
   return (
     <section className="panel results" aria-labelledby="feedback-heading">
       <div className="section-heading">
@@ -70,4 +71,4 @@ export function FeedbackTable({ view }: { view: FeedbackView | null }) {
       )}
     </section>
   );
-}
+});

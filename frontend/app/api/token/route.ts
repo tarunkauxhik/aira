@@ -1,12 +1,29 @@
 import { NextResponse } from 'next/server';
-import { AccessToken, RoomAgentDispatch, RoomConfiguration } from 'livekit-server-sdk';
+import { AccessToken, RoomAgentDispatch, RoomConfiguration, TrackSource } from 'livekit-server-sdk';
 import { randomUUID } from 'node:crypto';
 
 export const revalidate = 0;
 
-export async function POST() {
+export async function POST(request: Request) {
   if (process.env.NODE_ENV !== 'development') {
     return new NextResponse('Live sessions are disabled in this build.', { status: 403 });
+  }
+
+  const url = new URL(request.url);
+  const host = request.headers.get('host') ?? url.host;
+  // Next on Windows may normalize request.url to localhost despite the browser's Host.
+  if (
+    !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host) ||
+    request.headers.get('origin') !== url.protocol + '//' + host
+  ) {
+    return new NextResponse('Live sessions require a same-origin local request.', { status: 403 });
+  }
+
+  // Next may present even a bodyless POST as an already closed stream.
+  const body = request.body?.getReader();
+  if (body && !(await body.read()).done) {
+    void body.cancel().catch(() => undefined);
+    return new NextResponse('Live sessions use server-controlled settings.', { status: 400 });
   }
 
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
@@ -27,6 +44,7 @@ export async function POST() {
       room: roomName,
       roomJoin: true,
       canPublish: true,
+      canPublishSources: [TrackSource.MICROPHONE],
       canPublishData: true,
       canSubscribe: true,
     });

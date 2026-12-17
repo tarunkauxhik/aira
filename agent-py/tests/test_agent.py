@@ -63,9 +63,18 @@ async def test_tools_publish_and_keep_scope_in_one_session(monkeypatch):
     async with AgentSession() as session:
         await session.start(first)
         for prompt, count in (
-            ("Overdue feedback", "4"),
-            ("Engineering only", "3"),
-            ("Show all departments again", "4"),
+            (
+                "Overdue feedback",
+                "4 interviews are awaiting feedback for over 72 hours.",
+            ),
+            (
+                "Engineering only",
+                "3 interviews are awaiting feedback in Engineering for over 72 hours.",
+            ),
+            (
+                "Show all departments again",
+                "4 interviews are awaiting feedback for over 72 hours.",
+            ),
         ):
             result = await session.run(user_input=prompt)
             result.expect.next_event().is_function_call(name="list_pending_feedback")
@@ -75,7 +84,11 @@ async def test_tools_publish_and_keep_scope_in_one_session(monkeypatch):
             result.expect.no_more_events()
 
     assert [len(call.args[0]["rows"]) for call in publish.await_args_list] == [4, 3, 4]
-    result = json.loads(await other.list_pending_feedback({}))
+    result = json.loads(
+        await other.list_pending_feedback(
+            {}, Mock(speech_handle=Mock(interrupted=False))
+        )
+    )
     assert result["count"] == 6
 
 
@@ -84,13 +97,14 @@ async def test_invalid_tool_argument_preserves_previous_view(monkeypatch):
     monkeypatch.setattr(agent, "create_llm", lambda: ScriptedModel())
     publish = AsyncMock()
     assistant = agent.Aira(NOW, publish)
-    await assistant.list_pending_feedback({"overdue_only": True})
+    context = Mock(speech_handle=Mock(interrupted=False))
+    await assistant.list_pending_feedback({"overdue_only": True}, context)
     with pytest.raises(ToolError):
-        await assistant.list_pending_feedback({"department": "Unknown"})
+        await assistant.list_pending_feedback({"department": "Unknown"}, context)
     with pytest.raises(ToolError):
-        await assistant.list_pending_feedback({"sort": "random"})
+        await assistant.list_pending_feedback({"sort": "random"}, context)
     assert publish.await_count == 1
-    result = json.loads(await assistant.list_pending_feedback({}))
+    result = json.loads(await assistant.list_pending_feedback({}, context))
     assert result["count"] == 4
 
 
