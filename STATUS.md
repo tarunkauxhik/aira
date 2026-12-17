@@ -55,3 +55,30 @@ Windows 11 · PowerShell · `C:\Projects\aira`
 - Worker suite passed 20 tests and Ruff passed. Frontend suite passed 5 token tests. Frontend lint, TypeScript, and the production webpack build passed.
 - The built home page returned HTTP 200 and the production token route returned HTTP 403. Configured private values did not match any browser bundle.
 - Reviewed the final diff separately. Dependency lockfiles are unchanged. Logical workspace size decreased by about 5 MiB after the build.
+
+
+## Phase 2A.1
+
+[CI](.github/workflows/ci.yml) keeps the frontend and agent-py check names. A short change-routing job runs on every eligible PR or main push so a documentation change does not leave required checks pending. It skips unrelated stack checks, runs both for shared configuration, and falls back to both if the diff base is unavailable. The Ubuntu jobs cancel superseded runs and cache pnpm and uv downloads. Run **CI** manually for both stacks and the production build. Routine CI runs the offline checks and generates route types. There was no root Docker job.
+
+Windows 11 · PowerShell · `C:\Projects\aira`
+
+- Workflow YAML, Bash syntax, and 14 cases against temporary Git histories passed. Local change routing took about 0.23 s, including Git Bash startup.
+- Backend checks took 8.2 s with warm local dependencies. All 22 Python tests and Ruff passed.
+- Frontend checks took 63.5 s with warm local dependencies. All 5 token tests, lint, route type generation, and TypeScript passed. The manual webpack build passed in 21.6 s.
+- Hosted checkout, cache overhead, wall time, and billable minutes were not measured. Expected execution is one routing job for docs, routing plus the affected stack for single-stack changes, and a production build only on manual CI.
+
+### Final direct model comparison
+
+The provider listed the four benchmarked IDs. The current selection is MiniMax M3.1 Flash. Screening used three identical synthetic HR turns per model. Retests interleaved four turns per finalist, including group context and an invalid action. Timing medians below are first token / valid tool / total in milliseconds.
+
+| Alias | Screen | Retest | Retest valid-tool range |
+|---|---|---|---|
+| Current · MiniMax M3.1 Flash | 3/3 · 1230 / 1644 / 1655 | 4/4 · 1288 / 1320 / 1411 | 1230–1477 |
+| MiniMax M3 | 3/3 · 1226 / 1227 / 1230 | 4/4 · 1196 / 1095 / 1509 | 1000–1913 |
+| DeepSeek Flash | 3/3 · 1457 / 1735 / 2007 | 4/4 · 1618 / 1639 / 2123 | 1151–3326 |
+| MiniMax M4 | 3/3 · 1764 / 4391 / 4391 | — | — |
+
+MiniMax M3 had a faster median tool call and a slower observed tail. The incumbent met every case and remained selected. All requests were direct to the private OpenAI-compatible endpoint with synthetic prompts.
+
+The reviewed [Phase 2 field guide](Aira-Phase-2.md) is suitable for Git. Private configuration, generated files, and temporary benchmark data are excluded. Dependency manifests and lockfiles are unchanged.

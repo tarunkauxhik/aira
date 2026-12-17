@@ -4,13 +4,67 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  frontend:
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      frontend: ${{ steps.paths.outputs.frontend }}
+      backend: ${{ steps.paths.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+        if: github.event_name != 'workflow_dispatch'
+      - name: Select affected checks
+        id: paths
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          frontend=false
+          backend=false
+          changed="$(mktemp)"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            frontend=true
+            backend=true
+          elif ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null && ! git fetch --no-tags --depth=1 origin "$BASE_SHA"; then
+            frontend=true
+            backend=true
+          elif git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$changed"; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                *.md|LICENSE|LICENSE.*) ;;
+                frontend/components/app/feedback-sample.json|.github/workflows/*|.github/actions/*|.gitignore|.gitattributes|.editorconfig)
+                  frontend=true
+                  backend=true
+                  ;;
+                frontend/.github/*|agent-py/.github/*|agent-py/.agents/*|agent-py/.claude/*) ;;
+                frontend/*|.nvmrc|package.json|pnpm-lock.yaml) frontend=true ;;
+                agent-py/*) backend=true ;;
+              esac
+            done < "$changed"
+          else
+            frontend=true
+            backend=true
+          fi
+          printf 'frontend=%s\nbackend=%s\n' "$frontend" "$backend" >> "$GITHUB_OUTPUT"
+
+  # Keep the existing job names so required checks can resolve on skipped jobs.
+  frontend:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.frontend == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -19,27 +73,53 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: corepack pnpm install --frozen-lockfile
+      - name: Locate the pinned pnpm store
+        id: pnpm
+        run: |
+          store="$(corepack pnpm store path)"
+          printf 'store=%s\n' "$store" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/package.json') }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-${{ runner.arch }}-node24-
+      - run: corepack pnpm install --frozen-lockfile --prefer-offline
       - run: corepack pnpm test
       - run: corepack pnpm lint
-      - run: corepack pnpm exec tsc --noEmit
-      - run: corepack pnpm build --webpack
+      - name: Generate Next.js types and typecheck
+        run: |
+          corepack pnpm exec next typegen
+          corepack pnpm exec tsc --noEmit
+      - name: Verify the production build
+        if: github.event_name == 'workflow_dispatch'
+        run: corepack pnpm build --webpack
 
   agent-py:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backend == 'true') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     defaults:
       run:
         working-directory: agent-py
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: agent-py/uv.lock
       - run: uv sync --locked
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pytest -q
-      - run: uv run --no-sync python src/agent.py --help
+      - if: github.event_name == 'workflow_dispatch'
+        run: uv run --no-sync python src/agent.py --help
