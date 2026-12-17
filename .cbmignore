@@ -1,0 +1,15 @@
+.git/
+.agents/
+.claude/
+.github/
+**/.agents/**
+**/.claude/**
+**/.env*
+**/.venv/**
+**/node_modules/**
+**/.next/**
+sample-joiners.csv
+frontend/components/app/feedback-sample.json
+agent-py/src/feedback.py
+**/*.lock
+**/pnpm-lock.yaml

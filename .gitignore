@@ -34,3 +34,9 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Project-local copies of upstream agent skills
+/.agents/skills/vercel-react-best-practices/
+/.agents/skills/web-design-guidelines/
+/.agents/skills/superpowers/
+/.agents/skills/security-audit/

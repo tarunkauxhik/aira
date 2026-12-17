@@ -1,4 +1,4 @@
-import { useAgent } from '@livekit/components-react';
+import { useMemo } from 'react';
 
 export type FeedbackScope = {
   department: string;
@@ -23,8 +23,7 @@ export type FeedbackView = {
   groups: { id: string; interviewer: string; count: number }[];
 };
 
-export function useFeedback(): FeedbackView | null {
-  const raw = useAgent().attributes?.['aira.feedback'];
+function parseFeedback(raw: string | undefined): FeedbackView | null {
   if (!raw) return null;
 
   try {
@@ -60,4 +59,8 @@ export function useFeedback(): FeedbackView | null {
   } catch {
     return null;
   }
+}
+
+export function useFeedback(raw: string | undefined) {
+  return useMemo(() => parseFeedback(raw), [raw]);
 }

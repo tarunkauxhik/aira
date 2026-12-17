@@ -1,23 +1,31 @@
-# Phase 1 status
+# Aira status
 
-Implemented locally on `main` with no commits. Aira supports one read-only interview-feedback tool, session-scoped filters, interviewer grouping, and a versioned feedback table. The offline walkthrough uses the worker fixture. The token route issues tokens only in development and controls the room and dispatch on the server.
+Phase 1 was verified offline and committed as `48e43ec`. Its first push was blocked by Git authentication. Phase 1.5 adds a bounded model benchmark, tighter session cleanup, fewer duplicate animation effects and dependency declarations, local skill guidance, and the planned product routes.
 
-## Verified
+## Phase 1.5 verification
 
-Windows 11 · PowerShell · `C:\Projects\aira`
+- Python Ruff and all 15 offline tests passed. Tests cover strict age boundaries, grouping, scope corrections, isolated sessions, and complete streamed tool arguments.
+- Frontend lint passed with zero warnings. TypeScript and the production webpack build passed. The production token endpoint returned HTTP 403. Configured private values did not match the client bundles.
+- The local worker registered with LiveKit. Headless Edge verified development token issuance (HTTP 200), dispatch, denied microphone with typing available, text transcript, tool-driven updates of 4 → 3 → 4, and session close. The test processes were stopped.
+- Verified the upstream skill copies locally. See [AGENTS.md](AGENTS.md) for revisions and usage. pstack uses Cursor’s plugin runtime.
 
-- `uv --directory agent-py run --no-sync pytest -q` passed all 13 tests, including the mocked LiveKit tool-call stream, strict cutoff, input validation, scope changes and session isolation.
-- `uv --directory agent-py run --no-sync ruff check .` passed.
-- The uv lock check passed with managed Python 3.12.13. The worker SDK help listed the `start` command.
+## Model benchmark
 
-Windows 11 · PowerShell · `C:\Projects\aira\frontend`
+Both finalists passed 3 initial and 3 retest cases. Medians in milliseconds are first token / first useful tool call / total response.
 
-- The frozen lockfile check passed using Corepack pnpm 12.29.0 on Node 24.
-- `corepack.cmd pnpm lint` passed with 18 warnings in retained starter components. `corepack.cmd pnpm exec tsc --noEmit` and `corepack.cmd pnpm build --webpack` passed.
-- The headless Edge keyboard walkthrough verified 6 → 4 → 3 → 4 rows and interviewer grouping. Preview made no token requests. A failed connection preserved the sample, and the production token endpoint returned HTTP 403.
+| Alias | Initial | Retest |
+|---|---:|---:|
+| DeepSeek-1 | 1256 / 1674 / 1687 | 1696 / 2323 / 2326 |
+| MiniMax-1 | 1355 / 1842 / 1912 | 1407 / 1407 / 1970 |
 
-## Pending live verification
+MiniMax-2 was listed but returned HTTP 404 on the first request. MiniMax-1 won on median useful-tool latency after correctness checks and was written only to the ignored backend environment file.
 
-Fill the private values in [START-HERE.md](START-HERE.md) before launching the worker. Speech recognition, playback, interruption, microphone permission denial, and the real endpoint's tool-call behavior still need a credentialed test. No LiveKit worker or paid inference session was started.
+Windows 11 · PowerShell · `C:\Projects\aira\agent-py`
 
-The workspace is 1,366.1 MiB in logical file size, up 1,362.5 MiB after installation and build. This excludes Git and shared package caches. No root dependencies were installed.
+```powershell
+uv run --no-sync python scripts/benchmark_models.py
+```
+
+## Pending
+
+Follow [START-HERE.md](START-HERE.md) to reopen [the local workspace](http://127.0.0.1:3000). Confirm included LiveKit Inference allowance before testing speech recognition, playback and interruption with a physical microphone. No speech inference, billing change, VPS connection, or deployment was made.

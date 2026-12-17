@@ -1,4 +1,4 @@
-import { type ComponentProps, Fragment, useMemo, useState } from 'react';
+import { type ComponentProps, useMemo, useState } from 'react';
 import { type VariantProps, cva } from 'class-variance-authority';
 import { Track } from 'livekit-client';
 import {
@@ -43,20 +43,20 @@ export const agentTrackToggleVariants = cva(['size-9'], {
   },
 });
 
-function getSourceIcon(source: Track.Source, enabled: boolean, pending = false) {
+function renderSourceIcon(source: Track.Source, enabled: boolean, pending = false) {
   if (pending) {
-    return LoaderIcon;
+    return <LoaderIcon className="animate-spin" aria-hidden="true" />;
   }
 
   switch (source) {
     case Track.Source.Microphone:
-      return enabled ? MicIcon : MicOffIcon;
+      return enabled ? <MicIcon aria-hidden="true" /> : <MicOffIcon aria-hidden="true" />;
     case Track.Source.Camera:
-      return enabled ? VideoIcon : VideoOffIcon;
+      return enabled ? <VideoIcon aria-hidden="true" /> : <VideoOffIcon aria-hidden="true" />;
     case Track.Source.ScreenShare:
-      return enabled ? MonitorUpIcon : MonitorOffIcon;
+      return enabled ? <MonitorUpIcon aria-hidden="true" /> : <MonitorOffIcon aria-hidden="true" />;
     default:
-      return Fragment;
+      return null;
   }
 }
 
@@ -132,7 +132,6 @@ export function AgentTrackToggle({
     () => (isControlled ? pressed : uncontrolledPressed) ?? false,
     [isControlled, pressed, uncontrolledPressed]
   );
-  const IconComponent = getSourceIcon(source as Track.Source, resolvedPressed, pending);
   const handlePressedChange = (nextPressed: boolean) => {
     if (!isControlled) {
       setUncontrolledPressed(nextPressed);
@@ -157,7 +156,7 @@ export function AgentTrackToggle({
       )}
       {...props}
     >
-      <IconComponent className={cn(pending && 'animate-spin')} />
+      {renderSourceIcon(source as Track.Source, resolvedPressed, pending)}
       {props.children}
     </Toggle>
   );

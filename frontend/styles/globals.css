@@ -221,3 +221,18 @@ tbody th {
 .feedback-group + .feedback-group {
   border-top: 1px solid var(--line);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .text-shimmer {
+    animation: text-shimmer var(--shimmer-duration) linear infinite;
+  }
+}
+
+@keyframes text-shimmer {
+  from {
+    background-position: 100% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}

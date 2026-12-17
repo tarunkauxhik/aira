@@ -59,7 +59,7 @@ export function FeedbackWorkspace({
   const agent = useAgent();
   const { isMicrophoneEnabled } = useLocalParticipant();
   const { messages, send } = useSessionMessages(session);
-  const view = useFeedback();
+  const view = useFeedback(agent.attributes?.['aira.feedback']);
   const [preview, setPreview] = useState(false);
   const [scope, setScope] = useState<FeedbackScope>(sample.scope);
   const [text, setText] = useState('');
@@ -69,7 +69,9 @@ export function FeedbackWorkspace({
   const [changingVoice, setChangingVoice] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  const connectionAttempt = useRef<AbortController | null>(null);
   const connected = session.isConnected;
+  const ready = connected && !connecting && !!agent.identity;
 
   useEffect(() => {
     if (connected) input.current?.focus();
@@ -81,21 +83,31 @@ export function FeedbackWorkspace({
   }, [messages]);
 
   async function connect() {
+    const attempt = new AbortController();
+    connectionAttempt.current = attempt;
     setError('');
     setConnecting(true);
     onVoiceChange(false);
     try {
       onConnect();
-      await session.start({ tracks: { microphone: { enabled: false } } });
+      await session.start({ signal: attempt.signal, tracks: { microphone: { enabled: false } } });
       setPreview(false);
     } catch {
-      setError('Could not connect to Aira. Check the local LiveKit setup or try the walkthrough.');
+      if (!attempt.signal.aborted) {
+        await room.disconnect().catch(() => undefined);
+        setError(
+          'Could not connect to Aira. Check the local LiveKit setup or try the walkthrough.'
+        );
+      }
     } finally {
+      connectionAttempt.current = null;
       setConnecting(false);
     }
   }
 
   async function end() {
+    connectionAttempt.current?.abort();
+    setText('');
     setError('');
     onVoiceChange(false);
     try {
@@ -106,7 +118,7 @@ export function FeedbackWorkspace({
   }
 
   async function toggleVoice() {
-    if (!agent.identity || changingVoice) return;
+    if (!ready || !agent.identity || changingVoice) return;
     const enable = !isMicrophoneEnabled;
     setChangingVoice(true);
     setError('');
@@ -139,7 +151,7 @@ export function FeedbackWorkspace({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = text.trim();
-    if (!message || !agent.identity || sending) return;
+    if (!message || !ready || sending) return;
     setSending(true);
     setError('');
     try {
@@ -216,12 +228,14 @@ export function FeedbackWorkspace({
                 <div className="actions">
                   <input
                     id="message"
+                    name="message"
+                    autoComplete="off"
                     ref={input}
                     value={text}
                     maxLength={1000}
                     onChange={(event) => setText(event.target.value)}
                   />
-                  <button className="primary" disabled={!agent.identity || !text.trim() || sending}>
+                  <button className="primary" disabled={!ready || !text.trim() || sending}>
                     {sending ? 'Sending…' : 'Send'}
                   </button>
                 </div>
@@ -230,7 +244,7 @@ export function FeedbackWorkspace({
                 <button
                   type="button"
                   aria-pressed={isMicrophoneEnabled}
-                  disabled={!agent.identity || changingVoice}
+                  disabled={!ready || changingVoice}
                   onClick={toggleVoice}
                 >
                   {isMicrophoneEnabled ? 'Turn off microphone' : 'Turn on microphone'}

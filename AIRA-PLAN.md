@@ -2,6 +2,17 @@
 
 A busy HR operations partner wants to find who needs attention, understand why, prepare a response and avoid chasing the same work tomorrow. Design for one HR persona, an Indian office, Asia/Kolkata time and synthetic data. This is an independent demo. No claims about the company's actual systems.
 
+## Future product routes
+
+| Route | Purpose |
+|---|---|
+| / | Dedicated premium marketing landing page |
+| /app | Interactive voice and text workspace |
+| /app/automations | Workflow management |
+| /app/activity | Action history |
+
+The landing page will include interactive examples, a voice visualisation, a guided walkthrough, professional animations, and clear calls to action. Show eight capabilities with honest availability labels. Cover the morning brief, hiring feedback, onboarding readiness, people lookup, leave coverage, learning completion, people trends, and policy help. Build the landing page in a later milestone. Keep the current demo entry point during Phase 1.5.
+
 ## Milestone 1 • A working conversation
 
 Keep the LiveKit agent, room, interruption handling, transcript and microphone controls. Use the OpenAI-compatible LLM adapter with the server variables in START-HERE. Test streamed tool calling and follow-up turns offline. Keep the existing speech providers.

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { type AgentState } from '@livekit/components-react';
+import { useVisualizerFrame } from './use-visualizer-animation';
 
 export interface Coordinate {
   x: number;
@@ -70,47 +71,20 @@ export function useAgentAudioVisualizerGridAnimator(
   interval: number,
   radius?: number
 ): Coordinate {
-  const [index, setIndex] = useState(0);
-  const [sequence, setSequence] = useState<Coordinate[]>(() => [
-    {
-      x: Math.floor(columns / 2),
-      y: Math.floor(rows / 2),
-    },
-  ]);
-
-  useEffect(() => {
-    const clampedRadius = radius
-      ? Math.min(radius, Math.floor(Math.max(rows, columns) / 2))
-      : Math.floor(Math.max(rows, columns) / 2);
-
-    if (state === 'thinking') {
-      setSequence(generateThinkingSequence(rows, columns));
-    } else if (state === 'connecting' || state === 'initializing') {
-      const sequence = [...generateConnectingSequence(rows, columns, clampedRadius)];
-      setSequence(sequence);
-    } else if (state === 'listening') {
-      setSequence(generateListeningSequence(rows, columns));
-    } else {
-      setSequence([{ x: Math.floor(columns / 2), y: Math.floor(rows / 2) }]);
+  const frames = useMemo(() => {
+    if (state === 'thinking') return generateThinkingSequence(rows, columns);
+    if (state === 'connecting' || state === 'initializing') {
+      const maximum = Math.floor(Math.max(rows, columns) / 2);
+      return generateConnectingSequence(
+        rows,
+        columns,
+        radius ? Math.min(radius, maximum) : maximum
+      );
     }
-    setIndex(0);
+    if (state === 'listening') return generateListeningSequence(rows, columns);
+    return [{ x: Math.floor(columns / 2), y: Math.floor(rows / 2) }];
   }, [state, rows, columns, radius]);
-
-  useEffect(() => {
-    if (state === 'speaking') {
-      return;
-    }
-
-    const indexInterval = setInterval(() => {
-      setIndex((prev) => {
-        return prev + 1;
-      });
-    }, interval);
-
-    return () => clearInterval(indexInterval);
-  }, [interval, columns, rows, state, sequence.length]);
-
   return (
-    sequence[index % sequence.length] ?? { x: Math.floor(columns / 2), y: Math.floor(rows / 2) }
+    useVisualizerFrame(frames, interval) ?? { x: Math.floor(columns / 2), y: Math.floor(rows / 2) }
   );
 }

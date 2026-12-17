@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { type AgentState } from '@livekit/components-react';
+import { useVisualizerFrame } from './use-visualizer-animation';
 
 function findGcdLessThan(columns: number, max: number = columns): number {
   function gcd(a: number, b: number): number {
@@ -44,47 +45,14 @@ export const useAgentAudioVisualizerRadialAnimator = (
   barCount: number,
   interval: number
 ): number[] => {
-  const [index, setIndex] = useState(0);
-  const [sequence, setSequence] = useState<number[][]>([[]]);
-
-  useEffect(() => {
-    if (state === 'thinking') {
-      setSequence(generateListeningSequenceBar(barCount));
-    } else if (state === 'connecting' || state === 'initializing') {
-      setSequence(generateConnectingSequenceBar(barCount));
-    } else if (state === 'listening') {
-      setSequence(generateListeningSequenceBar(barCount));
-    } else if (state === undefined || state === 'speaking') {
-      setSequence([new Array(barCount).fill(0).map((_, idx) => idx)]);
-    } else {
-      setSequence([[]]);
-    }
-    setIndex(0);
+  const frames = useMemo(() => {
+    if (state === 'thinking' || state === 'listening')
+      return generateListeningSequenceBar(barCount);
+    if (state === 'connecting' || state === 'initializing')
+      return generateConnectingSequenceBar(barCount);
+    if (state === undefined || state === 'speaking')
+      return [Array.from({ length: barCount }, (_, index) => index)];
+    return [[]];
   }, [state, barCount]);
-
-  const animationFrameId = useRef<number | null>(null);
-  useEffect(() => {
-    let startTime = performance.now();
-
-    const animate = (time: DOMHighResTimeStamp) => {
-      const timeElapsed = time - startTime;
-
-      if (timeElapsed >= interval) {
-        setIndex((prev) => prev + 1);
-        startTime = time;
-      }
-
-      animationFrameId.current = requestAnimationFrame(animate);
-    };
-
-    animationFrameId.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (animationFrameId.current !== null) {
-        cancelAnimationFrame(animationFrameId.current);
-      }
-    };
-  }, [interval, barCount, state, sequence.length]);
-
-  return sequence[index % sequence.length] ?? [];
+  return useVisualizerFrame(frames, interval) ?? [];
 };
