@@ -1,0 +1,8 @@
+{
+  "name": "aira",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": "24.x"
+  }
+}

@@ -1,0 +1,4 @@
+employee_id,name,department,join_date,manager_id,documents_status,laptop_status
+DEMO01,Meera Shah,Engineering,2027-01-04,M01,complete,ready
+DEMO02,Karan Rao,Marketing,2027-01-04,M02,pending,ready
+DEMO03,Naina Sen,Engineering,2027-01-04,M01,complete,pending

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "scope": {
+    "department": "all",
+    "overdueOnly": false,
+    "groupByInterviewer": false
+  },
+  "rows": [
+    {
+      "id": "INT-01",
+      "role": "Backend Engineer",
+      "department": "Engineering",
+      "interviewerId": "maya",
+      "interviewer": "Maya Rao",
+      "interviewAt": "2026-12-13T09:00:00+00:00",
+      "ageHours": 120
+    },
+    {
+      "id": "INT-02",
+      "role": "Frontend Engineer",
+      "department": "Engineering",
+      "interviewerId": "maya",
+      "interviewer": "Maya Rao",
+      "interviewAt": "2026-12-14T01:00:00+00:00",
+      "ageHours": 104
+    },
+    {
+      "id": "INT-03",
+      "role": "Platform Engineer",
+      "department": "Engineering",
+      "interviewerId": "arjun",
+      "interviewer": "Arjun Mehta",
+      "interviewAt": "2026-12-14T15:00:00+00:00",
+      "ageHours": 90
+    },
+    {
+      "id": "INT-04",
+      "role": "Talent Partner",
+      "department": "People",
+      "interviewerId": "neha",
+      "interviewer": "Neha Shah",
+      "interviewAt": "2026-12-15T01:00:00+00:00",
+      "ageHours": 80
+    },
+    {
+      "id": "INT-05",
+      "role": "Product Designer",
+      "department": "Design",
+      "interviewerId": "isha",
+      "interviewer": "Isha Sen",
+      "interviewAt": "2026-12-15T09:00:00+00:00",
+      "ageHours": 72
+    },
+    {
+      "id": "INT-06",
+      "role": "Engineering Manager",
+      "department": "Engineering",
+      "interviewerId": "arjun",
+      "interviewer": "Arjun Mehta",
+      "interviewAt": "2026-12-17T09:00:00+00:00",
+      "ageHours": 24
+    }
+  ],
+  "groups": []
+}

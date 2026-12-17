@@ -1,0 +1,36 @@
+# Secrets and local deployment settings
+.env*
+!.env.example
+.vercel/
+
+# Dependencies, builds and caches
+node_modules/
+.venv/
+.next/
+out/
+dist/
+build/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.cache/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+coverage/
+
+# Local data and artifacts
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.log
+.local/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
